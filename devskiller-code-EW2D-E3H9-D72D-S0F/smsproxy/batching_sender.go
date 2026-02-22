@@ -35,6 +35,39 @@ type simpleBatchingClient struct {
 }
 
 func (b *simpleBatchingClient) send(message SendMessage, ID MessageID) error {
+	if err := b.repository.save(ID); err != nil {
+		return err
+	}
+
+	fastMessage := fastsmsing.Message{
+		PhoneNumber: message.PhoneNumber,
+		Message:     message.Message,
+		MessageID:   ID,
+	}
+
+	var batch []fastsmsing.Message
+	b.lock.Lock()
+	b.messagesToSend = append(b.messagesToSend, fastMessage)
+
+	if len(b.messagesToSend) >= b.config.minimumInBatch {
+		batch = b.messagesToSend
+		b.messagesToSend = make([]fastsmsing.Message, 0)
+	}
+	b.lock.Unlock()
+
+	if len(batch) > 0 {
+		go func(messages []fastsmsing.Message) {
+			maxAttempts := calculateMaxAttempts(b.config.maxAttempts)
+			var lastErr error
+			for currentAttempt := 1; currentAttempt <= maxAttempts; currentAttempt++ {
+				lastErr = b.client.Send(messages)
+				if lastErr == nil || lastAttemptFailed(currentAttempt, maxAttempts, lastErr) {
+					sendStatistics(messages, lastErr, currentAttempt, maxAttempts, b.statistics)
+					return
+				}
+			}
+		}(batch)
+	}
 	return nil
 }
 
