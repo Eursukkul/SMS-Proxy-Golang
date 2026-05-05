@@ -2,6 +2,7 @@ package smsproxy
 
 import (
 	"fmt"
+
 	"gitlab.com/devskiller-tasks/messaging-app-golang/fastsmsing"
 )
 
@@ -25,28 +26,13 @@ func newStatusUpdater(repository repository) statusUpdater {
 }
 
 func (u statusUpdater) Start() {
-	// When started, statusUpdater should continue reading from statusUpdater.C channel, where updates will be delivered, and save them using repository.update(...)
-	// fastssmsing.MessageStatus should be mapped to smsproxy.MessageStatus using `mapToInternalStatus` function before updating state using repository.update(...)
-	// When mapping to internal status fails, or updating status using repository.update(...) fails - you should asynchronously send statusUpdateError to statusUpdater.Errors channel
-	go func() {
-		for statusUpdate := range u.C {
-			for messageID, status := range statusUpdate {
-				internalStatus, err := mapToInternalStatus(status)
-				if err != nil {
-					go func(id fastsmsing.MessageID, st fastsmsing.MessageStatus, e error) {
-						u.Errors <- statusUpdateError{err: e, messageID: id, status: st}
-					}(messageID, status, err)
-					continue
-				}
-				err = u.repository.update(messageID, internalStatus)
-				if err != nil {
-					go func(id fastsmsing.MessageID, st fastsmsing.MessageStatus, e error) {
-						u.Errors <- statusUpdateError{err: e, messageID: id, status: st}
-					}(messageID, status, err)
-				}
-			}
-		}
-	}()
+	// Start a goroutine that ranges over u.C (a channel of map[MessageID]MessageStatus).
+	// For each update received, iterate over the map entries and:
+	//   1. Map the fastsmsing.MessageStatus to an internal MessageStatus using mapToInternalStatus().
+	//      On error, send a statusUpdateError to u.Errors asynchronously and continue.
+	//   2. Call u.repository.update(messageID, internalStatus).
+	//      On error, send a statusUpdateError to u.Errors asynchronously.
+	panic("not implemented")
 }
 
 func mapToInternalStatus(status fastsmsing.MessageStatus) (MessageStatus, error) {

@@ -1,8 +1,9 @@
 package smsproxy
 
 import (
-	"gitlab.com/devskiller-tasks/messaging-app-golang/fastsmsing"
 	"sync"
+
+	"gitlab.com/devskiller-tasks/messaging-app-golang/fastsmsing"
 )
 
 type batchingClient interface {
@@ -35,40 +36,18 @@ type simpleBatchingClient struct {
 }
 
 func (b *simpleBatchingClient) send(message SendMessage, ID MessageID) error {
-	if err := b.repository.save(ID); err != nil {
-		return err
-	}
+	// Step 1: Save the message ID via b.repository.save(ID). Return error if save fails.
 
-	fastMessage := fastsmsing.Message{
-		PhoneNumber: message.PhoneNumber,
-		Message:     message.Message,
-		MessageID:   ID,
-	}
+	// Step 2: Build a fastsmsing.Message from the SendMessage and ID.
+	//         Append it to b.messagesToSend under b.lock (use sync.RWMutex Lock/Unlock).
+	//         If len(b.messagesToSend) >= b.config.minimumInBatch, grab the current slice
+	//         as `batch` and reset b.messagesToSend to an empty slice before unlocking.
 
-	var batch []fastsmsing.Message
-	b.lock.Lock()
-	b.messagesToSend = append(b.messagesToSend, fastMessage)
-
-	if len(b.messagesToSend) >= b.config.minimumInBatch {
-		batch = b.messagesToSend
-		b.messagesToSend = make([]fastsmsing.Message, 0)
-	}
-	b.lock.Unlock()
-
-	if len(batch) > 0 {
-		go func(messages []fastsmsing.Message) {
-			maxAttempts := calculateMaxAttempts(b.config.maxAttempts)
-			var lastErr error
-			for currentAttempt := 1; currentAttempt <= maxAttempts; currentAttempt++ {
-				lastErr = b.client.Send(messages)
-				if lastErr == nil || lastAttemptFailed(currentAttempt, maxAttempts, lastErr) {
-					sendStatistics(messages, lastErr, currentAttempt, maxAttempts, b.statistics)
-					return
-				}
-			}
-		}(batch)
-	}
-	return nil
+	// Step 3: If a batch was collected, launch a goroutine that retries b.client.Send(batch)
+	//         up to calculateMaxAttempts(b.config.maxAttempts) times.
+	//         Stop early on success or on the last failed attempt.
+	//         Call sendStatistics(...) on success or final failure.
+	panic("not implemented")
 }
 
 func calculateMaxAttempts(configMaxAttempts int) int {
