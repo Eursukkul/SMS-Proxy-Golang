@@ -26,6 +26,8 @@ func newStatusUpdater(repository repository) statusUpdater {
 }
 
 func (u statusUpdater) Start() {
+	// fastssmsing.MessageStatus should be mapped to smsproxy.MessageStatus using `mapToInternalStatus` function before updating state using repository.update(...)
+	// When mapping to internal status fails, or updating status using repository.update(...) fails - you should asynchronously send statusUpdateError to statusUpdater.Errors channel
 	go func() {
 		for update := range u.C {
 			for messageID, status := range update {
