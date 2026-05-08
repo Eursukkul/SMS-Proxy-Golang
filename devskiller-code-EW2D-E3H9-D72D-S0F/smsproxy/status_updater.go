@@ -26,13 +26,21 @@ func newStatusUpdater(repository repository) statusUpdater {
 }
 
 func (u statusUpdater) Start() {
-	// Start a goroutine that ranges over u.C (a channel of map[MessageID]MessageStatus).
-	// For each update received, iterate over the map entries and:
-	//   1. Map the fastsmsing.MessageStatus to an internal MessageStatus using mapToInternalStatus().
-	//      On error, send a statusUpdateError to u.Errors asynchronously and continue.
-	//   2. Call u.repository.update(messageID, internalStatus).
-	//      On error, send a statusUpdateError to u.Errors asynchronously.
-	panic("not implemented")
+	go func() {
+		for update := range u.C {
+			for messageID, status := range update {
+				internalStatus, err := mapToInternalStatus(status)
+				if err != nil {
+					u.Errors <- statusUpdateError{err: err, messageID: messageID, status: status}
+					continue
+				}
+				err = u.repository.update(messageID, internalStatus)
+				if err != nil {
+					u.Errors <- statusUpdateError{err: err, messageID: messageID, status: status}
+				}
+			}
+		}
+	}()
 }
 
 func mapToInternalStatus(status fastsmsing.MessageStatus) (MessageStatus, error) {

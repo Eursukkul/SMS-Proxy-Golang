@@ -38,16 +38,34 @@ type simpleBatchingClient struct {
 func (b *simpleBatchingClient) send(message SendMessage, ID MessageID) error {
 	// Step 1: Save the message ID via b.repository.save(ID). Return error if save fails.
 
-	// Step 2: Build a fastsmsing.Message from the SendMessage and ID.
-	//         Append it to b.messagesToSend under b.lock (use sync.RWMutex Lock/Unlock).
-	//         If len(b.messagesToSend) >= b.config.minimumInBatch, grab the current slice
-	//         as `batch` and reset b.messagesToSend to an empty slice before unlocking.
+	err := b.repository.save(ID)
+	if err != nil {
+		return err
+	}
+	b.lock.Lock()
+	defer b.lock.Unlock()
+	b.messagesToSend = append(b.messagesToSend, fastsmsing.Message{
+		PhoneNumber: message.PhoneNumber,
+		Message:     message.Message,
+		MessageID:   ID,
+	})
+	if len(b.messagesToSend) >= b.config.minimumInBatch {
+		batch := make([]fastsmsing.Message, len(b.messagesToSend))
+		copy(batch, b.messagesToSend)
+		b.messagesToSend = make([]fastsmsing.Message, 0)
+		go func(batch []fastsmsing.Message) {
+			err := b.client.Send(batch)
+			maxAttempts := calculateMaxAttempts(b.config.maxAttempts)
+			for attempt := 2; err != nil && attempt <= maxAttempts; attempt++ {
+				err = b.client.Send(batch)
+			}
+			go func(batch []fastsmsing.Message, err error) {
+				sendStatistics(batch, err, 1, maxAttempts, b.statistics)
+			}(batch, err)
+		}(batch)
+	}
 
-	// Step 3: If a batch was collected, launch a goroutine that retries b.client.Send(batch)
-	//         up to calculateMaxAttempts(b.config.maxAttempts) times.
-	//         Stop early on success or on the last failed attempt.
-	//         Call sendStatistics(...) on success or final failure.
-	panic("not implemented")
+	return nil
 }
 
 func calculateMaxAttempts(configMaxAttempts int) int {
