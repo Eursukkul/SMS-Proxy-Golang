@@ -31,12 +31,16 @@ func (u statusUpdater) Start() {
 			for messageID, status := range update {
 				internalStatus, err := mapToInternalStatus(status)
 				if err != nil {
-					u.Errors <- statusUpdateError{err: err, messageID: messageID, status: status}
+					go func(id fastsmsing.MessageID, st fastsmsing.MessageStatus, e error) {
+						u.Errors <- statusUpdateError{err: e, messageID: id, status: st}
+					}(messageID, status, err)
 					continue
 				}
 				err = u.repository.update(messageID, internalStatus)
 				if err != nil {
-					u.Errors <- statusUpdateError{err: err, messageID: messageID, status: status}
+					go func(id fastsmsing.MessageID, st fastsmsing.MessageStatus, e error) {
+						u.Errors <- statusUpdateError{err: e, messageID: id, status: st}
+					}(messageID, status, err)
 				}
 			}
 		}

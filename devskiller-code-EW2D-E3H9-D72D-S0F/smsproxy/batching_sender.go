@@ -54,14 +54,17 @@ func (b *simpleBatchingClient) send(message SendMessage, ID MessageID) error {
 		copy(batch, b.messagesToSend)
 		b.messagesToSend = make([]fastsmsing.Message, 0)
 		go func(batch []fastsmsing.Message) {
-			err := b.client.Send(batch)
 			maxAttempts := calculateMaxAttempts(b.config.maxAttempts)
-			for attempt := 2; err != nil && attempt <= maxAttempts; attempt++ {
-				err = b.client.Send(batch)
+			var lastErr error
+			for attempt := 1; attempt <= maxAttempts; attempt++ {
+				lastErr = b.client.Send(batch)
+				if lastErr == nil || lastAttemptFailed(attempt, maxAttempts, lastErr) {
+					go func(batch []fastsmsing.Message, lastErr error, attempt, maxAttemps int) {
+						sendStatistics(batch, lastErr, attempt, maxAttempts, b.statistics)
+					}(batch, lastErr, attempt, maxAttempts)
+					return
+				}
 			}
-			go func(batch []fastsmsing.Message, err error) {
-				sendStatistics(batch, err, 1, maxAttempts, b.statistics)
-			}(batch, err)
 		}(batch)
 	}
 

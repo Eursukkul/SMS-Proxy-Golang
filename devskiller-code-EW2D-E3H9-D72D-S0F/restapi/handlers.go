@@ -37,7 +37,7 @@ func sendSmsHandler(smsProxy smsproxy.SmsProxy) http.HandlerFunc {
 			handleError(writer, http.StatusInternalServerError, err)
 			return
 		}
-		responseBody, err := json.Marshal(smsproxy.SendingResult{ID: result.ID})
+		responseBody, err := json.Marshal(result)
 		if err != nil {
 			handleError(writer, http.StatusInternalServerError, err)
 			return

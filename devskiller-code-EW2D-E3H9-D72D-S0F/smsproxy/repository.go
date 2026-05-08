@@ -31,8 +31,8 @@ func (r *inMemoryRepository) save(id MessageID) error {
 func (r *inMemoryRepository) get(id MessageID) (MessageStatus, error) {
 	// Return the status of the given message by its MessageID.
 	// If not found, return NotFound status (not an error).
-	r.lock.Lock()
-	defer r.lock.Unlock()
+	r.lock.RLock()
+	defer r.lock.RUnlock()
 	if _, exists := r.db[id]; !exists {
 		return NotFound, nil
 	}
